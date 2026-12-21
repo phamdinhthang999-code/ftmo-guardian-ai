@@ -104,55 +104,194 @@
   </form>
 </dialog>
 <script>
-  const $ = id => document.getElementById(id);
-  const fmtDate = new Intl.DateTimeFormat('vi-VN',{weekday:'long',day:'2-digit',month:'long',year:'numeric',timeZone:'Asia/Ho_Chi_Minh'});
-  const fmtTime = new Intl.DateTimeFormat('en-GB',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false,timeZone:'Asia/Ho_Chi_Minh'});
-  let events = JSON.parse(localStorage.getItem('ftmo_events') || '[]');
-  let maintenance = JSON.parse(localStorage.getItem('ftmo_maintenance') || '[]');
-  let mode = 'event';
+  
+<script>
+const $ = id => document.getElementById(id);
 
-  function updateClock() {
-    const now = new Date();
-    $('time').textContent = fmtTime.format(now);
-    $('date').textContent = fmtDate.format(now).toUpperCase();
-    const future = events.filter(e => new Date(e.when).getTime() > now.getTime()).sort((a,b)=>new Date(a.when)-new Date(b.when))[0];
-    if (future) {
-      const ms = new Date(future.when).getTime() - now.getTime();
-      const total = Math.floor(ms/1000);
-      const d = Math.floor(total/86400), h = Math.floor(total%86400/3600), m = Math.floor(total%3600/60), s = total%60;
-      $('countdown').textContent = (d ? d+'d ' : '') + [h,m,s].map(v=>String(v).padStart(2,'0')).join(':');
-      $('eventTitle').textContent = future.name;
-      $('eventInfo').textContent = fmtDate.format(new Date(future.when))+' · '+fmtTime.format(new Date(future.when))+' GMT+7';
-      $('newsStatus').textContent = events.length+' sự kiện đã nhập';
+const API_URL = "https://script.google.com/macros/s/AKfycbyMc6YxQa3Zun3UwNIqwIUsWYH7uZbfUZCHzZyg90MZEG5gmFlDVnh26tP-1wSlLCfd/exec";
+
+const fmtDate = new Intl.DateTimeFormat('vi-VN', {
+  weekday:'long', day:'2-digit', month:'long',
+  year:'numeric', timeZone:'Asia/Ho_Chi_Minh'
+});
+
+const fmtTime = new Intl.DateTimeFormat('en-GB', {
+  hour:'2-digit', minute:'2-digit', second:'2-digit',
+  hour12:false, timeZone:'Asia/Ho_Chi_Minh'
+});
+
+let events = JSON.parse(localStorage.getItem('ftmo_events') || '[]');
+let maintenance = JSON.parse(localStorage.getItem('ftmo_maintenance') || '[]');
+let remoteEvents = [];
+let mode = 'event';
+let syncing = false;
+let lastSync = null;
+
+function loadCalendar() {
+  if (syncing) return;
+  syncing = true;
+
+  const callbackName = 'ftmoDataCallback';
+  const oldScript = document.getElementById('ftmo-api-script');
+  if (oldScript) oldScript.remove();
+
+  let finished = false;
+  const script = document.createElement('script');
+  script.id = 'ftmo-api-script';
+
+  function finish() {
+    if (finished) return;
+    finished = true;
+    syncing = false;
+    script.remove();
+    delete window[callbackName];
+  }
+
+  window[callbackName] = function(data) {
+    if (data && data.success && Array.isArray(data.events)) {
+      remoteEvents = data.events
+        .filter(e => e.currency === 'USD' && e.impact === 'high' && Number(e.ts) > 0)
+        .map(e => ({
+          name: e.title,
+          when: new Date(Number(e.ts) * 1000).toISOString(),
+          source: 'API',
+          id: e.id
+        }));
+
+      lastSync = new Date();
+      $('newsStatus').textContent =
+        remoteEvents.length + ' tin USD HIGH · Đã đồng bộ ' +
+        fmtTime.format(lastSync);
     } else {
-      $('countdown').textContent = '--:--:--';
-      $('eventTitle').textContent = 'Chưa có sự kiện sắp tới';
-      $('eventInfo').textContent = 'Thêm sự kiện đã đối chiếu với lịch FTMO.';
-      $('newsStatus').textContent = 'Chưa có dữ liệu';
+      $('newsStatus').textContent = 'Dữ liệu API không hợp lệ';
     }
-    const nextMaint = maintenance.filter(e=>new Date(e.when).getTime()>now.getTime()).sort((a,b)=>new Date(a.when)-new Date(b.when))[0];
-    $('maintenanceStatus').textContent = nextMaint ? nextMaint.name+' · '+fmtTime.format(new Date(nextMaint.when)) : 'Chưa có lịch được nhập';
+
+    finish();
+    updateClock();
+  };
+
+  script.onerror = function() {
+    $('newsStatus').textContent = 'Lỗi kết nối · Đang thử lại';
+    finish();
+  };
+
+  script.src = API_URL +
+    '?callback=' + callbackName +
+    '&_=' + Date.now();
+
+  document.head.appendChild(script);
+
+  setTimeout(() => {
+    if (!finished) {
+      $('newsStatus').textContent = 'API phản hồi chậm · Sẽ thử lại';
+      finish();
+    }
+  }, 20000);
+}
+
+function updateClock() {
+  const now = new Date();
+
+  $('time').textContent = fmtTime.format(now);
+  $('date').textContent = fmtDate.format(now).toUpperCase();
+
+  const allEvents = [
+    ...remoteEvents,
+    ...events.map(e => ({...e, source:'MANUAL'}))
+  ];
+
+  const future = allEvents
+    .filter(e => new Date(e.when).getTime() > now.getTime())
+    .sort((a,b) => new Date(a.when) - new Date(b.when))[0];
+
+  if (future) {
+    const ms = new Date(future.when).getTime() - now.getTime();
+    const total = Math.floor(ms / 1000);
+    const d = Math.floor(total / 86400);
+    const h = Math.floor(total % 86400 / 3600);
+    const m = Math.floor(total % 3600 / 60);
+    const s = total % 60;
+
+    $('countdown').textContent =
+      (d ? d + 'd ' : '') +
+      [h,m,s].map(v => String(v).padStart(2,'0')).join(':');
+
+    $('eventTitle').textContent = future.name;
+
+    const eventTime = new Date(future.when);
+    const minutesLeft = Math.floor(ms / 60000);
+
+    let warning = 'Sắp tới';
+    if (minutesLeft <= 5) {
+      warning = '⚠️ CÒN 5 PHÚT HOẶC ÍT HƠN';
+    } else if (minutesLeft <= 15) {
+      warning = '⚠️ CÒN 15 PHÚT HOẶC ÍT HƠN';
+    }
+
+    $('eventInfo').textContent =
+      fmtDate.format(eventTime) + ' · ' +
+      fmtTime.format(eventTime) + ' GMT+7 · ' +
+      warning + ' · ' + future.source;
+
+  } else {
+    $('countdown').textContent = '--:--:--';
+    $('eventTitle').textContent = 'Chưa có sự kiện sắp tới';
+    $('eventInfo').textContent = 'Đang chờ lịch tin USD HIGH tiếp theo.';
   }
-  function openDialog(kind) {
-    mode = kind; $('dialogTitle').textContent = kind==='event'?'Thêm tin kinh tế':'Thêm lịch bảo trì';
-    $('name').value=''; $('dateTime').value='';
-    $('eventDialog').showModal();
-  }
-  $('addEvent').addEventListener('click',()=>openDialog('event'));
-  $('addMaint').addEventListener('click',()=>openDialog('maintenance'));
-  $('cancel').addEventListener('click',()=>$('eventDialog').close());
-  $('eventForm').addEventListener('submit',e=>{
-    e.preventDefault();
-    const item={name:$('name').value.trim(),when:new Date($('dateTime').value).toISOString()};
-    const arr=mode==='event'?events:maintenance;
-    arr.push(item);
-    localStorage.setItem(mode==='event'?'ftmo_events':'ftmo_maintenance',JSON.stringify(arr));
-    $('eventDialog').close(); updateClock();
+
+  const nextMaint = maintenance
+    .filter(e => new Date(e.when).getTime() > now.getTime())
+    .sort((a,b) => new Date(a.when) - new Date(b.when))[0];
+
+  $('maintenanceStatus').textContent = nextMaint
+    ? nextMaint.name + ' · ' + fmtTime.format(new Date(nextMaint.when))
+    : 'Chưa có lịch được nhập';
+}
+
+function openDialog(kind) {
+  mode = kind;
+  $('dialogTitle').textContent =
+    kind === 'event' ? 'Thêm tin kinh tế' : 'Thêm lịch bảo trì';
+  $('name').value = '';
+  $('dateTime').value = '';
+  $('eventDialog').showModal();
+}
+
+$('addEvent').addEventListener('click', () => openDialog('event'));
+$('addMaint').addEventListener('click', () => openDialog('maintenance'));
+$('cancel').addEventListener('click', () => $('eventDialog').close());
+
+$('eventForm').addEventListener('submit', e => {
+  e.preventDefault();
+
+  const item = {
+    name: $('name').value.trim(),
+    when: new Date($('dateTime').value).toISOString()
+  };
+
+  const arr = mode === 'event' ? events : maintenance;
+  arr.push(item);
+
+  localStorage.setItem(
+    mode === 'event' ? 'ftmo_events' : 'ftmo_maintenance',
+    JSON.stringify(arr)
+  );
+
+  $('eventDialog').close();
+  updateClock();
+});
+
+updateClock();
+loadCalendar();
+
+setInterval(updateClock, 1000);
+setInterval(loadCalendar, 5 * 60 * 1000);
+
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
   });
-  updateClock(); setInterval(updateClock,1000);
-  if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
-    window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
-  }
+}
 </script>
 </body>
 </html>
