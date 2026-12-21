@@ -260,19 +260,54 @@ function loadCalendar() {
     }
   }, 20000);
 }
-function renderHolidayCalendar() {
+
+  function renderHolidayCalendar() {
   const box = $('holidayList');
   if (!box) return;
 
-  box.innerHTML = holidayData.map(item => `
-    <div class="statusrow">
-      <span>
-        <b>${item.date}</b><br>
-        ${item.symbol}
-      </span>
-      <b class="am">${item.detail}</b>
-    </div>
-  `).join('');
+  const now = new Date();
+  const vnNow = new Date(
+    now.toLocaleString('en-US', { timeZone: 'Asia/Ho_Chi_Minh' })
+  );
+  const today = [
+    vnNow.getFullYear(),
+    String(vnNow.getMonth() + 1).padStart(2, '0'),
+    String(vnNow.getDate()).padStart(2, '0')
+  ].join('-');
+
+  box.innerHTML = holidayData.map(item => {
+    const match = item.date.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+
+    let status = 'CHƯA CÓ LỊCH';
+    let color = '#f0ad4e';
+
+    if (match) {
+      const dateKey = `${match[3]}-${match[2]}-${match[1]}`;
+
+      if (dateKey < today) {
+        status = 'ĐÃ QUA';
+        color = '#999';
+      } else if (dateKey === today) {
+        status = 'HÔM NAY';
+        color = '#ff5252';
+      } else {
+        status = 'SẮP TỚI';
+        color = '#f0ad4e';
+      }
+    }
+
+    return `
+      <div class="statusrow">
+        <span>
+          <b>${item.date}</b><br>
+          ${item.symbol}<br>
+          <small>${item.detail}</small>
+        </span>
+        <b style="color:${color}">${status}</b>
+      </div>
+    `;
+  }).join('');
+}
 }
 function updateClock() {
   const now = new Date();
@@ -370,6 +405,7 @@ updateClock();
 loadCalendar();
 renderHolidayCalendar();
 setInterval(updateClock, 1000);
+  setInterval(renderHolidayCalendar, 60 * 60 * 1000);
 setInterval(loadCalendar, 5 * 60 * 1000);
 
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
