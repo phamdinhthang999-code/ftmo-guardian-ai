@@ -80,6 +80,32 @@
     <div class="mini am"><div class="ico">⚒</div><strong>FTMO MAINTENANCE</strong><span id="maintenanceStatus">Chưa có lịch được nhập</span></div>
   </div>
 
+  
+  
+  <section class="status" id="holidayCalendar">
+  <h3>FTMO HOLIDAY CALENDAR · GMT+7</h3>
+
+  <div class="statusrow">
+    <span>XAUUSD / XAGUSD</span>
+    <b class="ok">METALS CFD</b>
+  </div>
+  <div class="statusrow">
+    <span>US100 / US30</span>
+    <b class="ok">US INDICES</b>
+  </div>
+  <div class="statusrow">
+    <span>USDJPY</span>
+    <b class="ok">FOREX</b>
+  </div>
+  <div class="statusrow">
+    <span>BTCUSD</span>
+    <b class="ok">CRYPTO</b>
+  </div>
+
+  <div id="holidayList" style="margin-top:12px">
+    <p class="hint">Đang chuẩn bị lịch nghỉ lễ FTMO...</p>
+  </div>
+</section>
   <section class="status">
     <h3>TRADING SAFETY</h3>
     <div class="statusrow"><span>Cảnh báo trước 15 phút</span><b class="ok">● ON (Telegram)</b></div>
@@ -122,6 +148,53 @@ const fmtTime = new Intl.DateTimeFormat('en-GB', {
 let events = JSON.parse(localStorage.getItem('ftmo_events') || '[]');
 let maintenance = JSON.parse(localStorage.getItem('ftmo_maintenance') || '[]');
 let remoteEvents = [];
+  const holidayData = [
+  {
+    date: '24/12/2026',
+    symbol: 'XAUUSD / XAGUSD',
+    detail: 'Đóng cửa sớm lúc 01:45 ngày 25/12 (GMT+7)'
+  },
+  {
+    date: '25/12/2026',
+    symbol: 'XAUUSD / XAGUSD',
+    detail: 'ĐÓNG CỬA'
+  },
+  {
+    date: '01/01/2027',
+    symbol: 'XAUUSD / XAGUSD',
+    detail: 'ĐÓNG CỬA'
+  },
+  {
+    date: '24/12/2026',
+    symbol: 'US100 / US30',
+    detail: 'Đóng cửa sớm lúc 01:15 ngày 25/12 (GMT+7)'
+  },
+  {
+    date: '25/12/2026',
+    symbol: 'US100 / US30',
+    detail: 'ĐÓNG CỬA'
+  },
+  {
+    date: '01/01/2027',
+    symbol: 'US100 / US30',
+    detail: 'ĐÓNG CỬA'
+  },
+  {
+    date: '25/12/2026',
+    symbol: 'USDJPY',
+    detail: 'ĐÓNG CỬA'
+  },
+  {
+    date: '01/01/2027',
+    symbol: 'USDJPY',
+    detail: 'ĐÓNG CỬA'
+  },
+  {
+    date: 'BTCUSD',
+    symbol: 'BTCUSD',
+    detail: 'Chưa có lịch riêng trong thông báo FTMO'
+  }
+];
 let mode = 'event';
 let syncing = false;
 let lastSync = null;
@@ -187,7 +260,20 @@ function loadCalendar() {
     }
   }, 20000);
 }
+function renderHolidayCalendar() {
+  const box = $('holidayList');
+  if (!box) return;
 
+  box.innerHTML = holidayData.map(item => `
+    <div class="statusrow">
+      <span>
+        <b>${item.date}</b><br>
+        ${item.symbol}
+      </span>
+      <b class="am">${item.detail}</b>
+    </div>
+  `).join('');
+}
 function updateClock() {
   const now = new Date();
 
@@ -282,7 +368,7 @@ $('eventForm').addEventListener('submit', e => {
 
 updateClock();
 loadCalendar();
-
+renderHolidayCalendar();
 setInterval(updateClock, 1000);
 setInterval(loadCalendar, 5 * 60 * 1000);
 
