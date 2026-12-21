@@ -1,0 +1,14 @@
+{
+  "name": "FTMO Guardian AI Trading Clock",
+  "short_name": "FTMO Guardian",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#080e17",
+  "theme_color": "#080e17",
+  "description": "Đồng hồ và bảng theo dõi lịch tin kinh tế, bảo trì FTMO.",
+  "icons": [
+    {"src":"icons/icon-192.png","sizes":"192x192","type":"image/png"},
+    {"src":"icons/icon-512.png","sizes":"512x512","type":"image/png"}
+  ]
+}
